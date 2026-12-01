@@ -1,10 +1,23 @@
-{% extends 'admin/login.html' %} 
+
+{% extends "admin/login.html" %}
 {% load static %}
 
+{% block title %}
+    {{ school_info.name|default:"School" }} | Admin Login
+{% endblock %}
+
+{% block extrahead %}
+    {{ block.super }}
+
+    {% include "pwa_head.html" %}
+
+{% endblock extrahead %}
+
 {% block branding %}
-<h1 id="head" style="text-align: center;">     
-    {{ school_info.name}} <br> ADMIN LOGIN
-</h1>
+    <h1 id="head" style="text-align: center;">
+        {{ school_info.name }} <br>
+        ADMIN LOGIN
+    </h1>
 {% endblock branding %}
 
 {% block footer %}
@@ -12,3 +25,8 @@
         &copy; {% now "Y" %} KwikSchools EdTech Portal
     </div>
 {% endblock footer %}
+
+{% block extrabody %}
+    {{ block.super }}
+    {% include "pwa_footer.html" %}
+{% endblock extrabody %}

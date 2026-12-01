@@ -19,14 +19,17 @@
 
 	<title>Portal Login</title>
 
-<!-- FAVICONS ICON -->	
-	
+	   {% include "pwa_head.html" %}
+
+
+<!-- FAVICONS ICON -->
+
     {% if school_info and school_info.logo %}
 		<link rel="icon" href="{{ school_info.logo.url }}" type="image/png">
 	{% else %}
 		<link rel="icon" href="{% static 'pages/images/favicon.png' %}" type="image/png">
 	{% endif %}
-    
+
     <link href="{% static 'pages/css/style.css' %}" rel="stylesheet">
 
     <style>
@@ -94,5 +97,8 @@
     <script src="{% static 'pages/js/dlabnav-init.js' %}"></script>
 	<script src="{% static 'pages/js/styleSwitcher.js' %}"></script>
     {% endblock script %}
+
+      {% include "pwa_footer.html" %}
+
 </body>
 </html>
