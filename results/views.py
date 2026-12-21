@@ -1048,7 +1048,22 @@ class StudentSessionReportCardView(LoginRequiredMixin, View):
         # No longer gated behind student_standard resolving — a missing
         # standard just means the form-teacher check can't match, but
         # superuser/staff/principal access still works either way.
-        session_comment = get_or_create_session_comment(student, session, student_standard, request.user)
+        # session_comment = get_or_create_session_comment(student, session, student_standard, request.user)
+        # can_edit_teacher_comment, can_edit_principal_comment = get_session_comment_permissions(
+        #     request.user, student
+        # )
+
+        session_comment, error_message = get_or_create_session_comment(
+            student, session, student_standard, request.user
+        )
+
+        if error_message:
+            messages.error(request, error_message)
+            return render(request, 'results/no_standard.html', {
+                'error_message': error_message,
+                'student': student,
+            })
+
         can_edit_teacher_comment, can_edit_principal_comment = get_session_comment_permissions(
             request.user, student
         )

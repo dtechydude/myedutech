@@ -427,166 +427,319 @@ def debtors_report(request):
 
 
 
+# # Payment History
+# @login_required
+# def payment_history(request):
+#     """Renders the payment history page with filtering and pagination."""
+    
+#     # --- START: LOCAL IMPORTS (Added models needed for parent logic) ---
+#     from students.models import Parent, Student
+#     from django.db.models import Q, Sum, Max
+#     from django.db.models.functions import Coalesce
+#     from decimal import Decimal
+#     from django.db.models import DecimalField
+#     from django.core.paginator import Paginator
+#     from curriculum.models import Term, Session # Assuming these are imported
+#     from .models import PaymentCategory # Assuming this is imported
+#     # --- END: LOCAL IMPORTS ---
+
+#     is_staff_user = request.user.is_staff
+
+#     # Get filter parameters from the request
+#     student_search_query = request.GET.get('student_search', '').strip()
+#     selected_term_id = request.GET.get('term')
+#     selected_session_id = request.GET.get('session')
+#     selected_category_id = request.GET.get('category')
+#     page_number = request.GET.get('page')
+
+#     # --- CRITICAL FIX: Determine allowed student IDs ---
+#     student_filter_list = None 
+
+#     if not is_staff_user:
+#         if hasattr(request.user, 'student'):
+#             # Case 1: Individual Student User
+#             student_filter_list = [request.user.student.id]
+#         elif hasattr(request.user, 'parent'):
+#             # Case 2: Parent User (NEW LOGIC)
+#             try:
+#                 parent = Parent.objects.get(user=request.user)
+#                 # Get IDs of all children associated with this parent
+#                 student_filter_list = list(Student.objects.filter(parent=parent).values_list('id', flat=True))
+                
+#                 # Check for student filtering from the dashboard URL (?student=ID)
+#                 student_id_from_dashboard = request.GET.get('student')
+#                 if student_id_from_dashboard and student_id_from_dashboard.isdigit():
+#                     student_id = int(student_id_from_dashboard)
+#                     # Ensure the requested student ID is actually one of the parent's children
+#                     if student_id in student_filter_list:
+#                         student_filter_list = [student_id]
+#                     else:
+#                         # If a parent tries to filter for a non-child, ignore the filter.
+#                         # We keep the original list of all children for safety.
+#                         pass
+#             except Parent.DoesNotExist:
+#                 # If no Parent object is found, the user can see no payments.
+#                 student_filter_list = []
+#         else:
+#             # Not staff, not student, not parent -> no access
+#             student_filter_list = []
+
+#     # ----------------------------------------------------
+#     # Base queryset for all individual payments
+#     payments_queryset = Payment.objects.filter(status='completed').select_related(
+#         'student__user', 'payment_category', 'term', 'session', 'recorded_by', 'receipt'
+#     ).order_by('-payment_date')
+    
+#     # Base queryset for combined payments
+#     combined_payments_queryset = Payment.objects.filter(status='completed')
+
+#     # Apply access filtering based on the calculated student_filter_list
+#     if not is_staff_user:
+#         # Filter both querysets to ONLY include students in the list
+#         payments_queryset = payments_queryset.filter(student_id__in=student_filter_list)
+#         combined_payments_queryset = combined_payments_queryset.filter(student_id__in=student_filter_list)
+        
+#         # Disable the search bar for non-staff users
+#         student_search_query = ''
+#     else:
+#         # Staff-specific search filters (Applied only if staff)
+#         if student_search_query:
+#             payments_queryset = payments_queryset.filter(
+#                 Q(student__user__first_name__icontains=student_search_query) |
+#                 Q(student__user__last_name__icontains=student_search_query) |
+#                 Q(student__USN__icontains=student_search_query)
+#             )
+#             combined_payments_queryset = combined_payments_queryset.filter(
+#                 Q(student__user__first_name__icontains=student_search_query) |
+#                 Q(student__user__last_name__icontains=student_search_query) |
+#                 Q(student__USN__icontains=student_search_query)
+#             )
+    
+#     # --- Apply general filters for individual payments ---
+#     if selected_term_id:
+#         payments_queryset = payments_queryset.filter(term__id=selected_term_id)
+#     if selected_session_id:
+#         payments_queryset = payments_queryset.filter(session__id=selected_session_id)
+#     if selected_category_id:
+#         payments_queryset = payments_queryset.filter(payment_category__id=selected_category_id)
+
+#     # --- Apply general filters for combined payments ---
+#     if selected_term_id:
+#         combined_payments_queryset = combined_payments_queryset.filter(term__id=selected_term_id)
+#     if selected_session_id:
+#         combined_payments_queryset = combined_payments_queryset.filter(session__id=selected_session_id)
+#     if selected_category_id:
+#         combined_payments_queryset = combined_payments_queryset.filter(payment_category__id=selected_category_id)
+
+#     # Group and annotate payments for the combined summary table
+#     combined_payments = combined_payments_queryset.values(
+#         'student', 'student__user__first_name', 'student__user__last_name',
+#         'payment_category', 'payment_category__name',
+#         'term', 'term__name', 'session', 'session__name'
+#     ).annotate(
+#         total_amount_received=Coalesce(Sum('amount_received'), Decimal(0), output_field=DecimalField()),
+#         total_discount_amount=Coalesce(Sum('discount_amount'), Decimal(0), output_field=DecimalField()),
+#         latest_payment_date=Max('payment_date')
+#     ).order_by(
+#         'student__user__last_name', 'student__user__first_name',
+#         'session__name', 'term__name', 'payment_category__name'
+#     )
+    
+#     # Attach original amount from StudentFeeAssignment for each combined entry
+#     from payments.models import StudentFeeAssignment # Needs to be imported for this section
+#     for combined in combined_payments:
+#         try:
+#             original_amount = StudentFeeAssignment.objects.get(
+#                 student_id=combined['student'],
+#                 term_id=combined['term'],
+#                 session_id=combined['session'],
+#                 payment_category_id=combined['payment_category']
+#             ).amount_due
+#         except StudentFeeAssignment.DoesNotExist:
+#             original_amount = Decimal(0)
+#         combined['total_original_amount'] = original_amount
+
+#     # Paginate the individual payments
+#     paginator = Paginator(payments_queryset, 20)
+#     page_obj = paginator.get_page(page_number)
+#     payments = page_obj
+
+#     # Preserve filter parameters for pagination links
+#     query_string = request.GET.copy()
+#     if 'page' in query_string:
+#         del query_string['page']
+    
+#     context = {
+#         'payments': payments,
+#         'combined_payments': combined_payments,
+#         'page_obj': page_obj,
+#         'is_staff_user': is_staff_user,
+#         # Assuming Term, Session, and PaymentCategory are imported and available here
+#         'terms': Term.objects.all(),
+#         'sessions': Session.objects.all(),
+#         'categories': PaymentCategory.objects.all(),
+#         'selected_term_id': selected_term_id,
+#         'selected_session_id': selected_session_id,
+#         'selected_category_id': selected_category_id,
+#         'student_search_query': student_search_query,
+#         'query_string': query_string.urlencode(),
+#         'title': 'Payment History'
+#     }
+
+#     # Fetch students for the filter dropdown only if it's a staff user
+#     if is_staff_user:
+#         context['students'] = Student.objects.all()
+
+#     return render(request, 'payments/test_payment_history.html', context)
+
 # Payment History
 @login_required
 def payment_history(request):
-    """Renders the payment history page with filtering and pagination."""
-    
-    # --- START: LOCAL IMPORTS (Added models needed for parent logic) ---
+    """Payment history page: two independently paginated tables
+    (Combined Payments Summary and Individual Payment Records) with shared filters."""
+
     from students.models import Parent, Student
-    from django.db.models import Q, Sum, Max
+    from django.db.models import Q, Sum, Max, DecimalField
     from django.db.models.functions import Coalesce
     from decimal import Decimal
-    from django.db.models import DecimalField
     from django.core.paginator import Paginator
-    from curriculum.models import Term, Session # Assuming these are imported
-    from .models import PaymentCategory # Assuming this is imported
-    # --- END: LOCAL IMPORTS ---
+    from curriculum.models import Term, Session
+    from .models import PaymentCategory
+    from payments.models import StudentFeeAssignment
+
+    SUMMARY_PAGE_SIZE = 10      # Combined Payments Summary rows per page
+    PAYMENTS_PAGE_SIZE = 20     # Individual Payment Records rows per page
 
     is_staff_user = request.user.is_staff
 
-    # Get filter parameters from the request
+    # ---- Filter parameters ----
     student_search_query = request.GET.get('student_search', '').strip()
+    selected_student_id = request.GET.get('student', '')
     selected_term_id = request.GET.get('term')
     selected_session_id = request.GET.get('session')
     selected_category_id = request.GET.get('category')
-    page_number = request.GET.get('page')
 
-    # --- CRITICAL FIX: Determine allowed student IDs ---
-    student_filter_list = None 
+    # ---- Access control: which students may this user see? ----
+    student_filter_list = None  # None = unrestricted (staff)
 
     if not is_staff_user:
         if hasattr(request.user, 'student'):
-            # Case 1: Individual Student User
             student_filter_list = [request.user.student.id]
         elif hasattr(request.user, 'parent'):
-            # Case 2: Parent User (NEW LOGIC)
             try:
                 parent = Parent.objects.get(user=request.user)
-                # Get IDs of all children associated with this parent
-                student_filter_list = list(Student.objects.filter(parent=parent).values_list('id', flat=True))
-                
-                # Check for student filtering from the dashboard URL (?student=ID)
-                student_id_from_dashboard = request.GET.get('student')
-                if student_id_from_dashboard and student_id_from_dashboard.isdigit():
-                    student_id = int(student_id_from_dashboard)
-                    # Ensure the requested student ID is actually one of the parent's children
-                    if student_id in student_filter_list:
-                        student_filter_list = [student_id]
-                    else:
-                        # If a parent tries to filter for a non-child, ignore the filter.
-                        # We keep the original list of all children for safety.
-                        pass
+                student_filter_list = list(
+                    Student.objects.filter(parent=parent).values_list('id', flat=True)
+                )
+                # ?student=ID from the parent dashboard (must be one of their children)
+                if selected_student_id.isdigit() and int(selected_student_id) in student_filter_list:
+                    student_filter_list = [int(selected_student_id)]
             except Parent.DoesNotExist:
-                # If no Parent object is found, the user can see no payments.
                 student_filter_list = []
         else:
-            # Not staff, not student, not parent -> no access
             student_filter_list = []
 
-    # ----------------------------------------------------
-    # Base queryset for all individual payments
-    payments_queryset = Payment.objects.filter(status='completed').select_related(
-        'student__user', 'payment_category', 'term', 'session', 'recorded_by', 'receipt'
-    ).order_by('-payment_date')
-    
-    # Base queryset for combined payments
-    combined_payments_queryset = Payment.objects.filter(status='completed')
+    # ---- Base querysets ----
+    payments_queryset = (
+        Payment.objects.filter(status='completed')
+        .select_related('student__user', 'payment_category', 'term', 'session', 'recorded_by', 'receipt')
+        .order_by('-payment_date')
+    )
+    combined_queryset = Payment.objects.filter(status='completed')
 
-    # Apply access filtering based on the calculated student_filter_list
+    def apply_filters(qs):
+        """Filters shared by both tables."""
+        if not is_staff_user:
+            qs = qs.filter(student_id__in=student_filter_list)
+        else:
+            if selected_student_id.isdigit():
+                qs = qs.filter(student_id=int(selected_student_id))
+            if student_search_query:
+                qs = qs.filter(
+                    Q(student__user__first_name__icontains=student_search_query) |
+                    Q(student__user__last_name__icontains=student_search_query) |
+                    Q(student__USN__icontains=student_search_query)
+                )
+        if selected_term_id:
+            qs = qs.filter(term__id=selected_term_id)
+        if selected_session_id:
+            qs = qs.filter(session__id=selected_session_id)
+        if selected_category_id:
+            qs = qs.filter(payment_category__id=selected_category_id)
+        return qs
+
     if not is_staff_user:
-        # Filter both querysets to ONLY include students in the list
-        payments_queryset = payments_queryset.filter(student_id__in=student_filter_list)
-        combined_payments_queryset = combined_payments_queryset.filter(student_id__in=student_filter_list)
-        
-        # Disable the search bar for non-staff users
-        student_search_query = ''
-    else:
-        # Staff-specific search filters (Applied only if staff)
-        if student_search_query:
-            payments_queryset = payments_queryset.filter(
-                Q(student__user__first_name__icontains=student_search_query) |
-                Q(student__user__last_name__icontains=student_search_query) |
-                Q(student__USN__icontains=student_search_query)
-            )
-            combined_payments_queryset = combined_payments_queryset.filter(
-                Q(student__user__first_name__icontains=student_search_query) |
-                Q(student__user__last_name__icontains=student_search_query) |
-                Q(student__USN__icontains=student_search_query)
-            )
-    
-    # --- Apply general filters for individual payments ---
-    if selected_term_id:
-        payments_queryset = payments_queryset.filter(term__id=selected_term_id)
-    if selected_session_id:
-        payments_queryset = payments_queryset.filter(session__id=selected_session_id)
-    if selected_category_id:
-        payments_queryset = payments_queryset.filter(payment_category__id=selected_category_id)
+        student_search_query = ''  # search bar disabled for non-staff
 
-    # --- Apply general filters for combined payments ---
-    if selected_term_id:
-        combined_payments_queryset = combined_payments_queryset.filter(term__id=selected_term_id)
-    if selected_session_id:
-        combined_payments_queryset = combined_payments_queryset.filter(session__id=selected_session_id)
-    if selected_category_id:
-        combined_payments_queryset = combined_payments_queryset.filter(payment_category__id=selected_category_id)
+    payments_queryset = apply_filters(payments_queryset)
+    combined_queryset = apply_filters(combined_queryset)
 
-    # Group and annotate payments for the combined summary table
-    combined_payments = combined_payments_queryset.values(
+    # ---- Combined summary (grouped) ----
+    combined_payments = combined_queryset.values(
         'student', 'student__user__first_name', 'student__user__last_name',
         'payment_category', 'payment_category__name',
         'term', 'term__name', 'session', 'session__name'
     ).annotate(
         total_amount_received=Coalesce(Sum('amount_received'), Decimal(0), output_field=DecimalField()),
         total_discount_amount=Coalesce(Sum('discount_amount'), Decimal(0), output_field=DecimalField()),
-        latest_payment_date=Max('payment_date')
+        latest_payment_date=Max('payment_date'),
     ).order_by(
         'student__user__last_name', 'student__user__first_name',
         'session__name', 'term__name', 'payment_category__name'
     )
-    
-    # Attach original amount from StudentFeeAssignment for each combined entry
-    from payments.models import StudentFeeAssignment # Needs to be imported for this section
-    for combined in combined_payments:
-        try:
-            original_amount = StudentFeeAssignment.objects.get(
-                student_id=combined['student'],
-                term_id=combined['term'],
-                session_id=combined['session'],
-                payment_category_id=combined['payment_category']
-            ).amount_due
-        except StudentFeeAssignment.DoesNotExist:
-            original_amount = Decimal(0)
-        combined['total_original_amount'] = original_amount
 
-    # Paginate the individual payments
-    paginator = Paginator(payments_queryset, 20)
-    page_obj = paginator.get_page(page_number)
-    payments = page_obj
+    # Paginate the summary FIRST, then do the extra lookups for this page only
+    summary_paginator = Paginator(combined_payments, SUMMARY_PAGE_SIZE)
+    combined_page = summary_paginator.get_page(request.GET.get('summary_page'))
+    summary_rows = list(combined_page.object_list)
 
-    # Preserve filter parameters for pagination links
-    query_string = request.GET.copy()
-    if 'page' in query_string:
-        del query_string['page']
-    
+    if summary_rows:
+        # One query for the whole page instead of one query per row
+        assignments = {
+            (s, t, se, c): amount
+            for s, t, se, c, amount in StudentFeeAssignment.objects
+            .filter(student_id__in={r['student'] for r in summary_rows})
+            .values_list('student_id', 'term_id', 'session_id', 'payment_category_id', 'amount_due')
+        }
+        for row in summary_rows:
+            row['total_original_amount'] = assignments.get(
+                (row['student'], row['term'], row['session'], row['payment_category']),
+                Decimal(0),
+            )
+    combined_page.object_list = summary_rows
+
+    # ---- Individual payments ----
+    payments_paginator = Paginator(payments_queryset, PAYMENTS_PAGE_SIZE)
+    payments = payments_paginator.get_page(request.GET.get('page'))
+
+    # ---- Query strings so each paginator keeps filters AND the other table's page ----
+    base_qs = request.GET.copy()
+    payments_qs = base_qs.copy()
+    payments_qs.pop('page', None)          # used by the individual-table links
+    summary_qs = base_qs.copy()
+    summary_qs.pop('summary_page', None)   # used by the summary-table links
+
     context = {
         'payments': payments,
-        'combined_payments': combined_payments,
-        'page_obj': page_obj,
+        'combined_payments': combined_page,   # now a Page object
         'is_staff_user': is_staff_user,
-        # Assuming Term, Session, and PaymentCategory are imported and available here
         'terms': Term.objects.all(),
         'sessions': Session.objects.all(),
         'categories': PaymentCategory.objects.all(),
+        'selected_student_id': selected_student_id,
         'selected_term_id': selected_term_id,
         'selected_session_id': selected_session_id,
         'selected_category_id': selected_category_id,
         'student_search_query': student_search_query,
-        'query_string': query_string.urlencode(),
-        'title': 'Payment History'
+        'payments_qs': payments_qs.urlencode(),
+        'summary_qs': summary_qs.urlencode(),
+        'payments_page_range': payments_paginator.get_elided_page_range(
+            payments.number, on_each_side=1, on_ends=1),
+        'summary_page_range': summary_paginator.get_elided_page_range(
+            combined_page.number, on_each_side=1, on_ends=1),
+        'title': 'Payment History',
     }
 
-    # Fetch students for the filter dropdown only if it's a staff user
     if is_staff_user:
         context['students'] = Student.objects.all()
 

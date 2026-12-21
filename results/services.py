@@ -29,22 +29,46 @@ def get_student_standard_for_session(student, terms_in_session):
     return student.current_class
 
 
+# def get_or_create_session_comment(student, session, standard=None, user=None):
+#     """
+#     Single source of truth for fetching/creating a student's session
+#     comment record. Looked up by (student, session) ONLY — standard is
+#     stored for reference and refreshed if stale, never part of the
+#     lookup key, so admin/report-card/bulk-page never create duplicates.
+#     """
+#     comment_obj, created = SessionReportComments.objects.get_or_create(
+#         student=student,
+#         session=session,
+#         defaults={'standard': standard, 'created_by': user}
+#     )
+#     if standard is not None and comment_obj.standard_id != standard.id:
+#         comment_obj.standard = standard
+#         comment_obj.save(update_fields=['standard'])
+#     return comment_obj
+
 def get_or_create_session_comment(student, session, standard=None, user=None):
     """
-    Single source of truth for fetching/creating a student's session
-    comment record. Looked up by (student, session) ONLY — standard is
-    stored for reference and refreshed if stale, never part of the
-    lookup key, so admin/report-card/bulk-page never create duplicates.
+    Fetch or create a student's session comment record.
+    Returns an error message if the student has no standard.
     """
+
+    if standard is None:
+        return None, "The student you are trying to view the report card has no standard."
+
     comment_obj, created = SessionReportComments.objects.get_or_create(
         student=student,
         session=session,
-        defaults={'standard': standard, 'created_by': user}
+        defaults={
+            'standard': standard,
+            'created_by': user
+        }
     )
-    if standard is not None and comment_obj.standard_id != standard.id:
+
+    if comment_obj.standard_id != standard.id:
         comment_obj.standard = standard
         comment_obj.save(update_fields=['standard'])
-    return comment_obj
+
+    return comment_obj, None
 
 
 # Bulk Print Session Report Card

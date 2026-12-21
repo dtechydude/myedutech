@@ -358,7 +358,7 @@ class MotorAbilityScore(models.Model):
     )
     verbal_fluency = models.IntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)],
-        help_text="Score for Berbal Fluency (1=Poor, 5=Excellent)", blank=True, null=True
+        help_text="Score for Verbal Fluency (1=Poor, 5=Excellent)", blank=True, null=True
     )
     handling_tools = models.IntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)],
