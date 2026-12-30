@@ -63,6 +63,11 @@
     <table class="doc-header">
         <tr>
             <td style="width:60%; vertical-align:top;">
+                 {% if school_info.logo %}
+                    <img src="{{ school_info.logo.url }}" alt="School Logo"width="50"height="50">
+                {% else %}
+                    <img src="{% static 'images/default_school_logo.png' %}" alt="School Logo">
+                {% endif %}
                 <p class="school-name">{{ school_info.name|default:"Your School Name" }}</p>
                 <p class="school-meta">{{ school_info.address_line_1|default:"" }} <br>
                 {{ school_info.address_line_2|default:"" }}</p>

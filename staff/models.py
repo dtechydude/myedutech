@@ -18,7 +18,6 @@ from datetime import datetime
 
 
 
-
 # Staff Module
 class StaffPosition(models.Model):
     name = models.CharField(max_length=100, unique=True)
